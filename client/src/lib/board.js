@@ -1,7 +1,7 @@
 // Board coordinate system: the 10x10 grid occupies x 0..100, y 0..100.
 // A "start" strip sits below the board at y 100..BOARD_H.
 export const BOARD_H = 109;
-export const START_Y = 104.5;
+export const START_Y = 105.5;
 
 export function squareRowCol(n) {
   const idx = n - 1;
@@ -17,67 +17,85 @@ export function squareCenter(n) {
   return { x: col * 10 + 5, y: row * 10 + 5 };
 }
 
-// ---------- cubic bezier helpers ----------
-function bez(p0, p1, p2, p3, t) {
-  const u = 1 - t;
-  return {
-    x: u * u * u * p0.x + 3 * u * u * t * p1.x + 3 * u * t * t * p2.x + t * t * t * p3.x,
-    y: u * u * u * p0.y + 3 * u * u * t * p1.y + 3 * u * t * t * p2.y + t * t * t * p3.y,
-  };
-}
-function bezD(p0, p1, p2, p3, t) {
-  const u = 1 - t;
-  return {
-    x: 3 * u * u * (p1.x - p0.x) + 6 * u * t * (p2.x - p1.x) + 3 * t * t * (p3.x - p2.x),
-    y: 3 * u * u * (p1.y - p0.y) + 6 * u * t * (p2.y - p1.y) + 3 * t * t * (p3.y - p2.y),
-  };
-}
-
 const SNAKE_PALETTES = [
-  { body: ['#BE123C', '#FB7185'], spot: '#881337' },
-  { body: ['#B45309', '#F59E0B'], spot: '#78350F' },
-  { body: ['#047857', '#34D399'], spot: '#064E3B' },
-  { body: ['#6D28D9', '#A78BFA'], spot: '#4C1D95' },
+  { light: '#FB7185', base: '#E11D48', dark: '#881337', mark: '#FFE4E6', pattern: 'diamond' },
+  { light: '#FBBF24', base: '#EA7A0C', dark: '#7C2D12', mark: '#7C2D12', pattern: 'band' },
+  { light: '#4ADE80', base: '#15935A', dark: '#064E3B', mark: '#FDE68A', pattern: 'dot' },
+  { light: '#A78BFA', base: '#6D3FE0', dark: '#3B1A8F', mark: '#DDD6FE', pattern: 'diamond' },
 ];
 
+const BODY_W = 1.75; // half of the body's thickness, in board units
+const LIGHT = { x: -0.64, y: -0.77 }; // light comes from the top left
+
+// A winding body from head to tail. Returns SVG paths plus the centre line,
+// which tokens follow when they slide down.
 export function snakeGeometry(head, tail, index) {
-  const p0 = squareCenter(head);
-  const p3 = squareCenter(tail);
-  const dx = p3.x - p0.x;
-  const dy = p3.y - p0.y;
+  const a = squareCenter(head);
+  const b = squareCenter(tail);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
   const len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len;
   const ny = dx / len;
-  const k = Math.min(len * 0.32, 11) * (index % 2 === 0 ? 1 : -1);
-  const p1 = { x: p0.x + dx * 0.3 + nx * k, y: p0.y + dy * 0.3 + ny * k };
-  const p2 = { x: p0.x + dx * 0.7 - nx * k, y: p0.y + dy * 0.7 - ny * k };
+  const waves = Math.max(1, Math.round(len / 26));
+  const amp = Math.min(len * 0.13, 3.5) * (index % 2 === 0 ? 1 : -1);
+  const N = Math.min(110, Math.max(48, Math.round(len * 1.4)));
 
-  const N = 48;
-  const center = [];
-  const left = [];
-  const right = [];
-  const wMax = 2.1;
-  for (let i = 0; i <= N; i++) {
+  const center = Array.from({ length: N + 1 }, (_, i) => {
     const t = i / N;
-    const p = bez(p0, p1, p2, p3, t);
-    const d = bezD(p0, p1, p2, p3, t);
-    const dl = Math.hypot(d.x, d.y) || 1;
-    const ox = -d.y / dl;
-    const oy = d.x / dl;
-    // width: thick near the head, tapering to a point at the tail
-    const w = wMax * (t < 0.08 ? 0.8 + t * 2.5 : 1 - Math.pow((t - 0.08) / 0.92, 1.6) * 0.88);
-    center.push(p);
-    left.push({ x: p.x + ox * w, y: p.y + oy * w });
-    right.push({ x: p.x - ox * w, y: p.y - oy * w });
-  }
+    // fade the wave at both ends so head and tail sit exactly on their squares
+    const off = amp * Math.sin(2 * Math.PI * waves * t) * Math.sqrt(Math.max(0, Math.sin(Math.PI * t)));
+    return { x: a.x + dx * t + nx * off, y: a.y + dy * t + ny * off };
+  });
+
+  let dist = 0;
+  const pts = center.map((p, i) => {
+    const q0 = center[Math.max(0, i - 1)];
+    const q1 = center[Math.min(N, i + 1)];
+    const l = Math.hypot(q1.x - q0.x, q1.y - q0.y) || 1;
+    if (i) dist += Math.hypot(p.x - q0.x, p.y - q0.y);
+    const t = i / N;
+    const neck = 0.72 + 0.28 * Math.min(1, dist / 7);
+    const taper = t < 0.5 ? 1 : 1 - Math.pow((t - 0.5) / 0.5, 1.8) * 0.93;
+    return {
+      ...p, dist, w: BODY_W * neck * taper,
+      ox: -(q1.y - q0.y) / l, oy: (q1.x - q0.x) / l,
+      angle: (Math.atan2(q1.y - q0.y, q1.x - q0.x) * 180) / Math.PI,
+    };
+  });
+
+  // A strip along the body. side > 0 moves it towards the light, side < 0 away from it.
   const f = (n) => n.toFixed(2);
-  const outline =
-    'M' + left.map((p) => `${f(p.x)},${f(p.y)}`).join(' L') +
-    ' L' + right.reverse().map((p) => `${f(p.x)},${f(p.y)}`).join(' L') + ' Z';
-  const spine = 'M' + center.map((p) => `${f(p.x)},${f(p.y)}`).join(' L');
-  const d0 = bezD(p0, p1, p2, p3, 0);
-  const headAngle = (Math.atan2(d0.y, d0.x) * 180) / Math.PI + 180; // facing away from body
-  return { outline, spine, center, head: p0, headAngle, palette: SNAKE_PALETTES[index % SNAKE_PALETTES.length] };
+  const ribbon = (half, side = 0, from = 0, to = N) => {
+    const part = pts.slice(from, to + 1);
+    const at = (p, e) => {
+      const k = p.w * (side * (p.ox * LIGHT.x + p.oy * LIGHT.y) + e * half);
+      return `${f(p.x + p.ox * k)},${f(p.y + p.oy * k)}`;
+    };
+    return `M${part.map((p) => at(p, 1)).join(' L')} L${part.reverse().map((p) => at(p, -1)).join(' L')} Z`;
+  };
+
+  // evenly spaced skin markings, stopping where the tail gets thin
+  const marks = [];
+  let next = 5;
+  for (const p of pts) {
+    if (p.dist < next || p.w < 0.55) continue;
+    marks.push({ x: p.x, y: p.y, w: p.w, angle: p.angle });
+    next = p.dist + 2.9;
+  }
+
+  const h = pts[2];
+  return {
+    center,
+    body: ribbon(1),
+    shade: ribbon(0.38, -0.6),
+    shine: ribbon(0.13, 0.5, 4, Math.round(N * 0.86)),
+    marks,
+    head: a,
+    tail: b,
+    headAngle: h.angle + 180, // facing away from the body
+    palette: SNAKE_PALETTES[index % SNAKE_PALETTES.length],
+  };
 }
 
 export function ladderGeometry(bottom, top) {
@@ -90,7 +108,7 @@ export function ladderGeometry(bottom, top) {
   const uy = dy / len;
   const nx = -uy;
   const ny = ux;
-  const half = 1.9;
+  const half = 1.75;
   const inset = 1.2;
   const s = { x: a.x - ux * inset, y: a.y - uy * inset };
   const e = { x: b.x + ux * inset, y: b.y + uy * inset };
@@ -127,7 +145,8 @@ export function snakePath(board, head) {
   if (idx < 0) return [];
   const [, tail] = board.snakes[idx];
   const g = snakeGeometry(head, tail, idx);
-  return g.center.filter((_, i) => i % 2 === 0 || i === g.center.length - 1);
+  const step = Math.ceil(g.center.length / 30); // ~30 key points are plenty for a smooth slide
+  return g.center.filter((_, i) => i % step === 0 || i === g.center.length - 1);
 }
 
 // Small offsets so several tokens on one square stay visible.

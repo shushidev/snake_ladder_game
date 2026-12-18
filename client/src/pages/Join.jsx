@@ -60,7 +60,7 @@ export default function Join({ state, onJoined, notice }) {
             onChange={(e) => setName(e.target.value)} autoFocus autoComplete="name" />
 
           <label className="mt-4 block text-sm font-semibold text-slate-700" htmlFor="empid">Employee ID</label>
-          <input id="empid" className="input mt-1.5 font-mono uppercase tracking-wider" placeholder="e.g. B-539 or 2245" value={employeeId} maxLength={20}
+          <input id="empid" className="input mt-1.5 font-mono uppercase tracking-wider" placeholder="e.g. 1234" value={employeeId} maxLength={20}
             onChange={(e) => setEmployeeId(e.target.value.toUpperCase())} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
 
           {!codeFromLink && (

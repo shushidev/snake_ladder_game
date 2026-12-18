@@ -32,7 +32,7 @@ export default function Toasts({ position = 'top-right' }) {
   const pos = position === 'top-right' ? 'top-4 right-4 items-end' : 'bottom-4 left-1/2 -translate-x-1/2 items-center';
   return (
     <div className={`pointer-events-none fixed z-50 flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2 ${pos}`}>
-      <AnimatePresence initial={false}>
+      <AnimatePresence initial={false} mode="popLayout">
         {list.map((t) => {
           const [cls, icon] = ICONS[t.kind] || ICONS.info;
           return (
@@ -55,6 +55,29 @@ export default function Toasts({ position = 'top-right' }) {
       </AnimatePresence>
     </div>
   );
+}
+
+// Tells players when someone else is bitten by a snake. The first bite shows at once;
+// bites in the next few seconds are combined, so 200 players can't flood the screen.
+const BITE_GROUP_MS = 3000;
+const BITE_SHOW_MS = 2600; // shorter than the group time: one message at a time, so the timer stays visible
+let bites = [];
+let biteTimer = null;
+
+function showBites() {
+  biteTimer = null;
+  if (!bites.length) return;
+  const names = bites.map((r) => r.playerName);
+  if (bites.length === 1) toast(...rollMessage(bites[0]), BITE_SHOW_MS);
+  else if (bites.length === 2) toast(`${names[0]} and ${names[1]} were bitten by snakes!`, 'snake', BITE_SHOW_MS);
+  else toast(`${names[0]}, ${names[1]} and ${names.length - 2} more were bitten by snakes!`, 'snake', BITE_SHOW_MS);
+  bites = [];
+  biteTimer = setTimeout(showBites, BITE_GROUP_MS);
+}
+
+export function snakeBiteToast(roll) {
+  bites.push(roll);
+  if (!biteTimer) showBites();
 }
 
 export function rollMessage(roll) {

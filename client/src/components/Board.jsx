@@ -14,103 +14,146 @@ const PAUSE_MS = 260;
 const pctX = (x) => `${x}%`;
 const pctY = (y) => `${(y / BOARD_H) * 100}%`;
 
-function BoardArt({ board }) {
-  const jumps = useMemo(() => {
-    const m = new Map();
-    board.snakes.forEach(([h]) => m.set(h, 'snake'));
-    board.ladders.forEach(([b]) => m.set(b, 'ladder'));
-    return m;
-  }, [board]);
+const line = (p, q) => ({ x1: p.x, y1: p.y, x2: q.x, y2: q.y });
 
-  const squares = [];
+function Ladder({ g }) {
+  return (
+    <g strokeLinecap="round">
+      <g stroke="#6B3A12" strokeWidth="1.05">
+        {g.rungs.map(([p, q], k) => <line key={k} {...line(p, q)} />)}
+      </g>
+      <g stroke="#E9A94F" strokeWidth="0.62">
+        {g.rungs.map(([p, q], k) => <line key={k} {...line(p, q)} />)}
+      </g>
+      {g.rails.map(([p, q], k) => (
+        <g key={k}>
+          <line {...line(p, q)} stroke="#6B3A12" strokeWidth="1.4" />
+          <line {...line(p, q)} stroke="#C9812F" strokeWidth="0.95" />
+          <line {...line(p, q)} stroke="#F6CF8B" strokeWidth="0.26" transform="translate(-0.16 -0.16)" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function SnakeMark({ m, palette }) {
+  const r = m.w;
+  return (
+    <g transform={`translate(${m.x.toFixed(2)} ${m.y.toFixed(2)}) rotate(${m.angle.toFixed(1)})`} fill={palette.mark}>
+      {palette.pattern === 'diamond' && <path d={`M${-r * 0.62},0 L0,${-r * 0.5} L${r * 0.62},0 L0,${r * 0.5} Z`} opacity="0.75" />}
+      {palette.pattern === 'dot' && <ellipse rx={r * 0.42} ry={r * 0.36} opacity="0.8" />}
+      {palette.pattern === 'band' && <path d={`M${-r * 0.22},${-r * 0.96} Q${r * 0.42},0 ${-r * 0.22},${r * 0.96} L${r * 0.2},${r * 0.94} Q${r * 0.84},0 ${r * 0.2},${-r * 0.94} Z`} opacity="0.7" />}
+    </g>
+  );
+}
+
+// Seen from above, facing right; rotated to point away from the body.
+function SnakeHead({ g, i }) {
+  const { palette: c } = g;
+  return (
+    <g transform={`translate(${g.head.x} ${g.head.y}) rotate(${g.headAngle.toFixed(1)})`}>
+      <path d="M2.8,0 C3.5,0.25 3.8,-0.2 4.4,0 M4.4,0 L5.1,-0.5 M4.4,0 L5.1,0.5" fill="none" stroke="#E11D48" strokeWidth="0.3" strokeLinecap="round" />
+      <path d="M-2.5,-1.15 C-1.7,-2.5 0.3,-2.75 1.6,-2 C2.8,-1.35 3.3,-0.75 3.3,0 C3.3,0.75 2.8,1.35 1.6,2 C0.3,2.75 -1.7,2.5 -2.5,1.15 C-2.85,0.5 -2.85,-0.5 -2.5,-1.15 Z"
+        fill={`url(#sh${i})`} stroke={c.dark} strokeWidth="0.28" />
+      <path d="M-1.9,0 L-0.9,-0.6 L0.2,0 L-0.9,0.6 Z" fill={c.mark} opacity="0.75" />
+      {[-1, 1].map((s) => (
+        <g key={s}>
+          <circle cx="0.95" cy={s * 1.4} r="0.88" fill="#fff" stroke={c.dark} strokeWidth="0.2" />
+          <circle cx="1.22" cy={s * 1.36} r="0.48" fill="#0F172A" />
+          <circle cx="1.06" cy={s * 1.36 - 0.18} r="0.16" fill="#fff" />
+          <circle cx="2.7" cy={s * 0.38} r="0.14" fill={c.dark} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+// The artwork only changes with the layout, so it is not redrawn on every roll.
+const BoardArt = memo(function BoardArt({ board }) {
+  const jumps = new Map();
+  board.snakes.forEach(([h]) => jumps.set(h, 'snake'));
+  board.ladders.forEach(([b]) => jumps.set(b, 'ladder'));
+
+  const tiles = [];
+  const labels = [];
   for (let n = 1; n <= 100; n++) {
     const { row, col } = squareRowCol(n);
-    const dark = (row + col) % 2 === 1;
+    const x = col * 10;
+    const y = row * 10;
     const j = jumps.get(n);
-    let fill = dark ? '#EEF2F7' : '#FFFFFF';
-    if (j === 'snake') fill = dark ? '#FFE4E6' : '#FFF1F2';
-    if (j === 'ladder') fill = dark ? '#FEF3C7' : '#FFFBEB';
-    if (n === 100) fill = '#E0E7FF';
-    squares.push(
-      <g key={n}>
-        <rect x={col * 10} y={row * 10} width={10} height={10} fill={fill} />
-        <text x={col * 10 + 1.1} y={row * 10 + 2.9} fontSize="2.25" fontWeight="600"
-          fill={n === 100 ? '#4338CA' : '#94A3B8'} style={{ fontVariantNumeric: 'tabular-nums' }}>{n}</text>
-      </g>,
+    let fill = (row + col) % 2 === 1 ? '#CFE8E0' : '#FFFAEE';
+    if (j) fill = j === 'snake' ? '#FFC9CB' : '#FFE08F';
+    if (n === 100) fill = 'url(#finish)';
+    tiles.push(<rect key={n} x={x + 0.14} y={y + 0.14} width={9.72} height={9.72} rx={0.9} fill={fill} />);
+    labels.push(
+      <text key={n} x={x + 0.95} y={y + 2.75} fontSize="2.3" fontWeight="800" fill={n === 100 ? '#78350F' : '#2F5D55'}
+        stroke={n === 100 ? 'none' : '#FFFDF7'} strokeWidth="0.7" strokeLinejoin="round" paintOrder="stroke">{n}</text>,
     );
   }
 
-  const snakes = board.snakes.map(([h, t], i) => ({ h, t, g: snakeGeometry(h, t, i), i }));
-  const ladders = board.ladders.map(([a, b]) => ({ a, b, g: ladderGeometry(a, b) }));
+  const snakes = board.snakes.map(([h, t], i) => ({ h, i, g: snakeGeometry(h, t, i) }));
 
   return (
-    <svg viewBox={`0 0 100 ${BOARD_H}`} className="absolute inset-0 h-full w-full select-none" aria-hidden>
+    <svg viewBox={`0 0 100 ${BOARD_H}`} className="absolute inset-0 h-full w-full select-none overflow-visible" aria-hidden>
       <defs>
+        <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#4F46E5" /><stop offset="1" stopColor="#1E1B4B" />
+        </linearGradient>
+        <linearGradient id="finish" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#FEF3C7" /><stop offset="1" stopColor="#F59E0B" />
+        </linearGradient>
         {snakes.map(({ g, i }) => (
-          <linearGradient key={i} id={`sg${i}`} gradientUnits="userSpaceOnUse"
-            x1={g.head.x} y1={g.head.y} x2={g.center[g.center.length - 1].x} y2={g.center[g.center.length - 1].y}>
-            <stop offset="0" stopColor={g.palette.body[0]} />
-            <stop offset="1" stopColor={g.palette.body[1]} />
-          </linearGradient>
+          <g key={i}>
+            <linearGradient id={`sg${i}`} gradientUnits="userSpaceOnUse" x1={g.head.x} y1={g.head.y} x2={g.tail.x} y2={g.tail.y}>
+              <stop offset="0" stopColor={g.palette.base} /><stop offset="1" stopColor={g.palette.light} />
+            </linearGradient>
+            <radialGradient id={`sh${i}`} cx="0.45" cy="0.5" r="0.65">
+              <stop offset="0" stopColor={g.palette.light} /><stop offset="1" stopColor={g.palette.base} />
+            </radialGradient>
+          </g>
         ))}
         <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0.25" dy="0.45" stdDeviation="0.35" floodColor="#0F172A" floodOpacity="0.22" />
+          <feDropShadow dx="0.35" dy="0.6" stdDeviation="0.4" floodColor="#0F172A" floodOpacity="0.32" />
         </filter>
-        <clipPath id="boardClip"><rect x="0" y="0" width="100" height="100" rx="1.6" /></clipPath>
       </defs>
 
-      <g clipPath="url(#boardClip)">{squares}</g>
-      {/* grid lines */}
-      <g stroke="#E2E8F0" strokeWidth="0.12">
-        {Array.from({ length: 9 }, (_, i) => (
-          <g key={i}>
-            <line x1={(i + 1) * 10} y1="0" x2={(i + 1) * 10} y2="100" />
-            <line x1="0" y1={(i + 1) * 10} x2="100" y2={(i + 1) * 10} />
-          </g>
-        ))}
-      </g>
-      <text x="5" y="8.6" textAnchor="middle" fontSize="1.9" fontWeight="800" fill="#4338CA" letterSpacing="0.15">FINISH</text>
+      {/* frame + tiles */}
+      <rect x="-1.1" y="-1.1" width="102.2" height="102.2" rx="2.2" fill="url(#frame)" />
+      <rect x="0" y="0" width="100" height="100" rx="1.2" fill="#A9CFC4" />
+      {tiles}
 
-      {/* ladders */}
+      {/* finish: trophy */}
+      <g fill="#92400E" transform="translate(5 4.9)">
+        <path d="M-1.5,-1.9 H1.5 V-0.6 C1.5,0.5 0.8,1.1 0,1.1 C-0.8,1.1 -1.5,0.5 -1.5,-0.6 Z M-0.25,1 H0.25 V1.7 H1 V2.2 H-1 V1.7 H-0.25 Z" />
+        <path d="M-1.5,-1.5 H-2.3 C-2.3,-0.4 -1.9,0.1 -1.3,0.2 M1.5,-1.5 H2.3 C2.3,-0.4 1.9,0.1 1.3,0.2" fill="none" stroke="#92400E" strokeWidth="0.35" />
+      </g>
+      <text x="5" y="9.1" textAnchor="middle" fontSize="1.75" fontWeight="900" fill="#78350F" letterSpacing="0.15">FINISH</text>
+
       <g filter="url(#soft)">
-        {ladders.map(({ a, b, g }) => (
-          <g key={`l${a}`} strokeLinecap="round">
-            {g.rungs.map(([p, q], k) => (
-              <line key={k} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#D97706" strokeWidth="0.55" />
-            ))}
-            {g.rails.map(([p, q], k) => (
-              <line key={k} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="#92400E" strokeWidth="0.8" />
-            ))}
-          </g>
-        ))}
+        {board.ladders.map(([a, b]) => <Ladder key={a} g={ladderGeometry(a, b)} />)}
       </g>
 
-      {/* snakes */}
       <g filter="url(#soft)">
         {snakes.map(({ g, i, h }) => (
-          <g key={`s${h}`}>
-            <path d={g.outline} fill={`url(#sg${i})`} stroke={g.palette.spot} strokeWidth="0.22" strokeLinejoin="round" />
-            {g.center.map((p, k) => (k > 3 && k < g.center.length - 6 && k % 4 === 0 ? (
-              <circle key={k} cx={p.x} cy={p.y} r={0.55 * (1 - k / g.center.length) + 0.18} fill={g.palette.spot} opacity="0.5" />
-            ) : null))}
-            <g transform={`translate(${g.head.x} ${g.head.y}) rotate(${g.headAngle})`}>
-              <path d="M2.2,0 L3.5,0 M3.5,0 L4.1,-0.45 M3.5,0 L4.1,0.45" stroke="#E11D48" strokeWidth="0.22" strokeLinecap="round" />
-              <ellipse cx="0.3" cy="0" rx="2.5" ry="2.05" fill={g.palette.body[0]} stroke={g.palette.spot} strokeWidth="0.22" />
-              <circle cx="1.15" cy="-0.85" r="0.55" fill="#fff" />
-              <circle cx="1.15" cy="0.85" r="0.55" fill="#fff" />
-              <circle cx="1.35" cy="-0.85" r="0.27" fill="#0F172A" />
-              <circle cx="1.35" cy="0.85" r="0.27" fill="#0F172A" />
-            </g>
+          <g key={h}>
+            <path d={g.body} fill={`url(#sg${i})`} stroke={g.palette.dark} strokeWidth="0.3" strokeLinejoin="round" />
+            {g.marks.map((m, k) => <SnakeMark key={k} m={m} palette={g.palette} />)}
+            <path d={g.shade} fill={g.palette.dark} opacity="0.28" />
+            <path d={g.shine} fill="#fff" opacity="0.5" />
+            <SnakeHead g={g} i={i} />
           </g>
         ))}
       </g>
 
+      {/* numbers go on top so snakes and ladders never hide them */}
+      {labels}
+
       {/* start strip */}
-      <rect x="0" y="100.9" width="100" height="7.4" rx="1.6" fill="#F8FAFC" stroke="#E2E8F0" strokeWidth="0.2" />
-      <text x="97.5" y="105.3" textAnchor="end" fontSize="2" fontWeight="700" fill="#94A3B8" letterSpacing="0.3">START</text>
+      <rect x="0" y="102.1" width="100" height="6.8" rx="1.6" fill="#EEF2FF" stroke="#C7D2FE" strokeWidth="0.25" />
+      <text x="97.5" y="106.2" textAnchor="end" fontSize="2" fontWeight="800" fill="#6366F1" letterSpacing="0.3">START</text>
     </svg>
   );
-}
+}, (a, b) => a.board.id === b.board.id);
 
 function buildAnim(roll, board, endOffset) {
   const pts = [];
@@ -161,7 +204,7 @@ const Token = memo(function Token({ name, color, position, x, y, hide, anim, min
       style={{
         width: `${size}%`, aspectRatio: '1', marginLeft: `${-size / 2}%`, marginTop: `${-size / 2}%`,
         // Your own token always stays on top so other tokens can't cover it.
-        zIndex: mine ? 35 : anim ? 30 : 10, opacity: hide ? 0 : dim ? 0.78 : 1, pointerEvents: hide ? 'none' : 'auto', willChange: 'transform',
+        zIndex: mine ? 35 : anim ? 30 : 10, opacity: hide ? 0 : 1, pointerEvents: hide ? 'none' : 'auto', willChange: 'transform',
       }}
       initial={false}
       animate={anim ? { x: anim.xs.map((v) => v * k), y: anim.ys.map((v) => v * k) } : { x: x * k, y: y * k }}
@@ -194,7 +237,7 @@ const Token = memo(function Token({ name, color, position, x, y, hide, anim, min
         className={`relative flex h-full w-full items-center justify-center rounded-full font-bold text-white ${mine
           ? 'shadow-[0_0_0_0.45cqw_#fff,0_0_0_0.95cqw_#F59E0B,0_4px_12px_rgba(15,23,42,0.45)]'
           : 'shadow-[0_2px_6px_rgba(15,23,42,0.35)] ring-[0.35cqw] ring-white'}`}
-        style={{ background: `radial-gradient(circle at 30% 28%, rgba(255,255,255,.35), transparent 55%), ${color}`, fontSize: `${size * 0.36}cqw`, letterSpacing: '-0.02em' }}
+        style={{ background: `radial-gradient(circle at 30% 28%, rgba(255,255,255,.35), transparent 55%), ${dim ? `color-mix(in srgb, ${color} 80%, white)` : color}`, fontSize: `${size * 0.36}cqw`, letterSpacing: '-0.02em' }}
       >
         {initials(name)}
       </div>

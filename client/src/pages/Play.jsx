@@ -4,7 +4,7 @@ import Board from '../components/Board.jsx';
 import Dice from '../components/Dice.jsx';
 import Podium from '../components/Podium.jsx';
 import WinnerBanner, { announceWinner } from '../components/WinnerBanner.jsx';
-import { toast, rollMessage } from '../components/Toasts.jsx';
+import { toast, rollMessage, snakeBiteToast } from '../components/Toasts.jsx';
 import { Avatar, ConnectionDot, CountdownRing, GameStatusBadge, Logo, MuteButton } from '../components/ui.jsx';
 import { ordinal } from '../lib/board.js';
 import { sfx } from '../lib/sound.js';
@@ -97,8 +97,9 @@ export default function Play({ me, onLeave }) {
       return;
     }
     if (r.place) return;
-    // In big games only show other people's events occasionally to avoid flooding
-    if ((r.event === 'ladder' || r.event === 'snake') && s.players.length <= 12) toast(...rollMessage(r));
+    if (r.event === 'snake') return snakeBiteToast(r);
+    // Ladder climbs are only announced in small games, to avoid flooding
+    if (r.event === 'ladder' && s.players.length <= 12) toast(...rollMessage(r));
   }, [me, s?.players.length]);
 
   if (!s) return null;
